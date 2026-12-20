@@ -148,6 +148,178 @@ function parseTimetableSlots(raw: string): string[] {
     .slice(0, 8);
 }
 
+function offsetDateIso(daysFromNow: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysFromNow);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function buildDemoPayload(
+  grade: number,
+  classNum: number,
+  schoolName = '하이캠퍼스 고등학교'
+): SmartboardPayload {
+  const todayStr = new Date().toISOString();
+  const ddayTitle =
+    grade === 3 ? '2027학년도 대학수학능력시험' : '1학기 중간고사';
+  const ddayDate = grade === 3 ? offsetDateIso(180) : offsetDateIso(18);
+
+  const schoolNotices: SmartboardNoticeItem[] = [
+    {
+      id: 9001,
+      title: `[${grade}학년 필독] 진로진학부 모의면접 · 입시설명회 참가 신청`,
+      content:
+        '희망 계열과 지원 예정 학과를 선택해 기한 내 온라인 신청서를 제출해 주세요.\n\n• 대상: 전 학급 희망 학생\n• 장소: 본관 4층 시청각실\n• 제출 방법: 우측 QR코드를 스마트폰으로 스캔해 신청서 작성',
+      category: '입시안내',
+      department: '진로진학부',
+      authorName: '진로진학부장',
+      targetGrade: grade,
+      targetClass: 0,
+      isPinned: true,
+      isUrgent: true,
+      dueDate: offsetDateIso(2),
+      attachmentLabel: '입시설명회 참가 신청서',
+      attachmentUrl: 'https://www.adiga.kr',
+      createdAt: todayStr,
+    },
+    {
+      id: 9002,
+      title: '1학기 정기고사 시간표 및 부정행위 예방 유의사항 안내',
+      content:
+        '시험 시작 10분 전까지 지정 좌석에 착석해야 하며, 스마트워치·휴대폰 등 모든 전자기기는 1교시 전 담임 교사에게 일괄 제출합니다.',
+      category: '학사일정',
+      department: '교무기획부',
+      authorName: '교무기획부',
+      targetGrade: 0,
+      targetClass: 0,
+      isPinned: true,
+      isUrgent: false,
+      dueDate: offsetDateIso(7),
+      attachmentLabel: null,
+      attachmentUrl: null,
+      createdAt: todayStr,
+    },
+    {
+      id: 9003,
+      title: '봄철 현장체험학습 학부모 동의서 · 차량 탑승 희망 조사',
+      content:
+        '안전한 체험학습 운영을 위해 학부모 동의서 제출과 탑승 조사를 진행합니다. 기한 내 QR 신청서로 응답해 주세요.',
+      category: '수합안내',
+      department: '학생생활안전부',
+      authorName: '학생생활안전부',
+      targetGrade: 0,
+      targetClass: 0,
+      isPinned: false,
+      isUrgent: false,
+      dueDate: offsetDateIso(4),
+      attachmentLabel: '체험학습 동의·조사 제출',
+      attachmentUrl: 'https://forms.gle',
+      createdAt: todayStr,
+    },
+    {
+      id: 9004,
+      title: '교내 방과후학교 2기 수강 신청 및 교재 배부 일정',
+      content:
+        '수강을 희망하는 학생은 신청 기간 내 과목별 정원을 확인해 접수해 주세요. 교재는 다음 주 월요일 학급별로 배부됩니다.',
+      category: '부서안내',
+      department: '교육과정부',
+      authorName: '교육과정부',
+      targetGrade: 0,
+      targetClass: 0,
+      isPinned: false,
+      isUrgent: false,
+      dueDate: null,
+      attachmentLabel: null,
+      attachmentUrl: null,
+      createdAt: todayStr,
+    },
+  ];
+
+  const classNotices: SmartboardNoticeItem[] = [
+    {
+      id: 9101,
+      title: `${grade}학년 ${classNum}반 야간자율학습 참여 요일 변경 신청`,
+      content:
+        '이번 주 야간자율학습 참여 요일이나 학원 사유로 변경이 필요한 학생은 오늘 종례 전까지 QR 신청서에 입력해 주세요.',
+      category: '학급공지',
+      department: `${grade}학년 ${classNum}반 담임`,
+      authorName: '담임 교사',
+      targetGrade: grade,
+      targetClass: classNum,
+      isPinned: true,
+      isUrgent: false,
+      dueDate: offsetDateIso(1),
+      attachmentLabel: '야간자율학습 변경 신청서',
+      attachmentUrl: 'https://forms.gle',
+      createdAt: todayStr,
+    },
+    {
+      id: 9102,
+      title: '오늘 5교시 수학 수행평가 준비물 지참 안내',
+      content:
+        '검정 볼펜, 자, 계산 과정 정리용 필기구를 미리 책상 위에 준비해 주세요. 수정테이프 사용은 불가합니다.',
+      category: '학급공지',
+      department: `${grade}학년 ${classNum}반 담임`,
+      authorName: '담임 교사',
+      targetGrade: grade,
+      targetClass: classNum,
+      isPinned: false,
+      isUrgent: false,
+      dueDate: null,
+      attachmentLabel: null,
+      attachmentUrl: null,
+      createdAt: todayStr,
+    },
+    {
+      id: 9103,
+      title: '금요일 종례 후 학급 자리 배치 및 사물함 정리',
+      content:
+        '금요일 7교시 종례 후 새 자리 배치를 진행합니다. 개인 교재와 사물함 물품을 미리 정리해 주세요.',
+      category: '학급공지',
+      department: `${grade}학년 ${classNum}반 담임`,
+      authorName: '담임 교사',
+      targetGrade: grade,
+      targetClass: classNum,
+      isPinned: false,
+      isUrgent: false,
+      dueDate: offsetDateIso(3),
+      attachmentLabel: null,
+      attachmentUrl: null,
+      createdAt: todayStr,
+    },
+  ];
+
+  const combined = [...classNotices, ...schoolNotices];
+  const upcomingDeadlines = combined
+    .filter((n) => n.dueDate)
+    .sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''));
+
+  return {
+    schoolName,
+    academicYear: 2026,
+    semester: '1학기',
+    grade,
+    classNum,
+    theme: 'clean-white',
+    ddayTitle,
+    ddayDate,
+    lunchMenu: '현미밥 · 소고기미역국 · 제육볶음 · 계란말이 · 시금치나물 · 배추김치 · 딸기',
+    smartboardBanner: '우천 시 5교시 체육 수업은 강당으로 이동합니다.',
+    homeroomBanner:
+      '오늘 5교시 수학 수행평가 준비물 꼭 챙기고, 야자 변경 학생은 QR로 종례 전까지 제출하세요.',
+    dutyNumbers: '주번 15·16번 / 청소 7·8번',
+    timetableText: '1 문학, 2 미적분, 3 영어독해, 4 물리학Ⅱ, 5 화학Ⅱ, 6 체육, 7 자율',
+    generatedAt: todayStr,
+    schoolNotices,
+    classNotices,
+    upcomingDeadlines,
+    notices: combined,
+  };
+}
+
 export function SmartboardView({
   initialGrade,
   initialClassNum,
@@ -155,6 +327,9 @@ export function SmartboardView({
 }: SmartboardViewProps) {
   const [grade, setGrade] = useState(initialGrade);
   const [classNum, setClassNum] = useState(initialClassNum);
+  const [demoMode, setDemoMode] = useState(
+    () => new URLSearchParams(window.location.search).get('demo') === '1'
+  );
   const [data, setData] = useState<SmartboardPayload | null>(null);
   const [themeOverride, setThemeOverride] = useState<SmartboardThemeId | null>(null);
   const [loading, setLoading] = useState(true);
@@ -199,9 +374,14 @@ export function SmartboardView({
     url.searchParams.set('mode', 'board');
     url.searchParams.set('grade', String(grade));
     url.searchParams.set('class', String(classNum));
+    if (demoMode) {
+      url.searchParams.set('demo', '1');
+    } else {
+      url.searchParams.delete('demo');
+    }
     window.history.replaceState({}, '', url.toString());
     setThemeOverride(null);
-  }, [grade, classNum]);
+  }, [grade, classNum, demoMode]);
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -255,8 +435,15 @@ export function SmartboardView({
     }
   }
 
+  const displayData: SmartboardPayload | null = useMemo(() => {
+    if (demoMode) {
+      return buildDemoPayload(grade, classNum, data?.schoolName || '하이캠퍼스 고등학교');
+    }
+    return data;
+  }, [demoMode, grade, classNum, data]);
+
   const activeThemeId: SmartboardThemeId =
-    themeOverride ?? data?.theme ?? 'clean-white';
+    themeOverride ?? displayData?.theme ?? 'clean-white';
   const theme = THEME_TOKENS[activeThemeId];
 
   const dateText = useMemo(
@@ -280,15 +467,15 @@ export function SmartboardView({
     [now]
   );
 
-  const ddayLabel = data ? computeDday(data.ddayDate).label : '';
+  const ddayLabel = displayData ? computeDday(displayData.ddayDate).label : '';
   const timetableSlots = useMemo(
-    () => parseTimetableSlots(data?.timetableText ?? ''),
-    [data?.timetableText]
+    () => parseTimetableSlots(displayData?.timetableText ?? ''),
+    [displayData?.timetableText]
   );
 
-  const schoolNotices = data?.schoolNotices ?? [];
-  const classNotices = data?.classNotices ?? [];
-  const upcomingDeadlines = data?.upcomingDeadlines ?? [];
+  const schoolNotices = displayData?.schoolNotices ?? [];
+  const classNotices = displayData?.classNotices ?? [];
+  const upcomingDeadlines = displayData?.upcomingDeadlines ?? [];
 
   const renderNoticeRow = (item: SmartboardNoticeItem) => {
     const hasQr = isSafeHttpUrl(item.attachmentUrl);
@@ -372,17 +559,18 @@ export function SmartboardView({
           </div>
           <div className="min-w-0">
             <h1 className={`text-lg lg:text-xl font-bold tracking-tight truncate ${theme.textPrimary}`}>
-              {data?.schoolName ?? '하이캠퍼스 고등학교'}
+              {displayData?.schoolName ?? '하이캠퍼스 고등학교'}
             </h1>
             <p className={`text-xs lg:text-sm font-medium ${theme.textMuted}`}>
               {dateText}
+              {demoMode ? ' · 예시 미리보기' : ''}
             </p>
           </div>
         </div>
 
         {/* Center-Right: Grade D-day + Live Clock */}
         <div className="flex items-center gap-4 lg:gap-6 flex-wrap">
-          {data && (
+          {displayData && (
             <div
               className={`px-4 py-2 rounded-2xl border flex items-center gap-3 ${theme.ddayBg}`}
             >
@@ -391,7 +579,7 @@ export function SmartboardView({
                   {grade}학년 주요 일정
                 </p>
                 <p className={`text-sm font-bold leading-snug ${theme.textPrimary}`}>
-                  {data.ddayTitle}
+                  {displayData.ddayTitle}
                 </p>
               </div>
               <span
@@ -410,7 +598,16 @@ export function SmartboardView({
           </div>
 
           {/* Subtle Classroom Utility Controls */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDemoMode((prev) => !prev)}
+              className={`h-9 px-3 rounded-xl border text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                demoMode ? theme.accentBg + ' border-transparent' : theme.controlBg
+              }`}
+            >
+              {demoMode ? '실제 화면 보기' : '예시 채워보기'}
+            </button>
             <select
               aria-label="학년 선택"
               value={grade}
@@ -437,7 +634,7 @@ export function SmartboardView({
               aria-label="테마 미리보기"
               value={activeThemeId}
               onChange={(e) => setThemeOverride(e.target.value as SmartboardThemeId)}
-              className={`h-9 px-2.5 rounded-xl border text-xs font-semibold cursor-pointer hidden sm:block ${theme.controlBg}`}
+              className={`h-9 px-2.5 rounded-xl border text-xs font-semibold cursor-pointer ${theme.controlBg}`}
             >
               {SMARTBOARD_THEMES.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -630,8 +827,8 @@ export function SmartboardView({
               오늘의 급식
             </p>
             <p className={`text-xs lg:text-sm font-medium leading-relaxed line-clamp-2 ${theme.textPrimary}`}>
-              {data?.lunchMenu?.trim()
-                ? data.lunchMenu
+              {displayData?.lunchMenu?.trim()
+                ? displayData.lunchMenu
                 : '오늘의 급식 메뉴가 아직 등록되지 않았습니다.'}
             </p>
           </div>
@@ -644,7 +841,7 @@ export function SmartboardView({
               오늘의 주번 · 청소 번호
             </p>
             <p className={`text-sm lg:text-base font-bold font-mono-tabular ${theme.textPrimary}`}>
-              {data?.dutyNumbers?.trim() ? data.dutyNumbers : '미지정 (번호만 표시)'}
+              {displayData?.dutyNumbers?.trim() ? displayData.dutyNumbers : '미지정 (번호만 표시)'}
             </p>
           </div>
         </div>
@@ -656,25 +853,25 @@ export function SmartboardView({
       >
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <span className="text-xs font-bold opacity-80 shrink-0">
-            {data?.homeroomBanner?.trim() ? '담임 한마디' : '학교 알림'}
+            {displayData?.homeroomBanner?.trim() ? '담임 한마디' : '학교 알림'}
           </span>
           <span aria-hidden="true" className="opacity-40">
             |
           </span>
           <p className="font-medium truncate">
-            {data?.homeroomBanner?.trim() ||
-              data?.smartboardBanner?.trim() ||
+            {displayData?.homeroomBanner?.trim() ||
+              displayData?.smartboardBanner?.trim() ||
               '오늘의 공지와 마감 일정을 확인하세요.'}
           </p>
         </div>
         <span className="text-xs opacity-70 font-mono-tabular shrink-0">
-          자동 갱신 ·{' '}
-          {data
+          {demoMode ? '예시 데이터 · ' : '자동 갱신 · '}
+          {displayData
             ? new Intl.DateTimeFormat('ko-KR', {
                 hour: '2-digit',
                 minute: '2-digit',
                 hour12: false,
-              }).format(new Date(data.generatedAt))
+              }).format(new Date(displayData.generatedAt))
             : '--:--'}
         </span>
       </footer>

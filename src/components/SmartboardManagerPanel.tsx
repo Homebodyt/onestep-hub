@@ -323,7 +323,7 @@ export function SmartboardManagerPanel({
               {boardUrl}
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center flex-wrap gap-2 shrink-0">
             <button
               type="button"
               onClick={() => void handleCopyUrl()}
@@ -338,7 +338,24 @@ export function SmartboardManagerPanel({
             </button>
             <button
               type="button"
-              onClick={() => onOpenSmartboard(grade, classNum)}
+              onClick={() => {
+                const url = new URL(window.location.href);
+                url.searchParams.set('demo', '1');
+                window.history.replaceState({}, '', url.toString());
+                onOpenSmartboard(grade, classNum);
+              }}
+              className="h-10 px-3.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              예시 미리보기
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('demo');
+                window.history.replaceState({}, '', url.toString());
+                onOpenSmartboard(grade, classNum);
+              }}
               className="h-10 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Monitor className="w-4 h-4" />
