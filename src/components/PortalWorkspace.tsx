@@ -108,6 +108,70 @@ export function PortalWorkspace({
     text: string;
   } | null>(null);
 
+  // Sync in-app tabs & modals with browser history so Android Back button steps back instead of exiting the app
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      const st = event.state as { hicampus?: string; tab?: WorkspaceTab } | null;
+      if (st?.hicampus === 'smartboard' || st?.hicampus === 'department') {
+        return;
+      }
+      if (showCompose) {
+        setShowCompose(false);
+        return;
+      }
+      if (resetTarget) {
+        setResetTarget(null);
+        return;
+      }
+      if (selectedNotice) {
+        setSelectedNotice(null);
+        return;
+      }
+      if (st?.hicampus === 'workspace-tab' && st.tab) {
+        setActiveTab(st.tab);
+        return;
+      }
+      if (activeTab !== 'home') {
+        setActiveTab('home');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [activeTab, selectedNotice, showCompose, resetTarget]);
+
+  const navigateTab = useCallback(
+    (nextTab: WorkspaceTab) => {
+      if (nextTab === activeTab) return;
+      setActiveTab(nextTab);
+      if (nextTab !== 'home') {
+        window.history.pushState(
+          { hicampus: 'workspace-tab', tab: nextTab },
+          '',
+          window.location.href
+        );
+      }
+    },
+    [activeTab]
+  );
+
+  const openNoticeDetail = useCallback((notice: NoticeItem) => {
+    setSelectedNotice(notice);
+    window.history.pushState(
+      { hicampus: 'workspace-modal', modal: 'notice' },
+      '',
+      window.location.href
+    );
+  }, []);
+
+  const openComposeModal = useCallback(() => {
+    setShowCompose(true);
+    window.history.pushState(
+      { hicampus: 'workspace-modal', modal: 'compose' },
+      '',
+      window.location.href
+    );
+  }, []);
+
   const showFeedback = (type: 'ok' | 'err', text: string) => {
     setBannerMessage({ type, text });
   };
@@ -514,7 +578,7 @@ export function PortalWorkspace({
                 key={item.id}
                 type="button"
                 onClick={() => {
-                  setActiveTab(item.id);
+                  navigateTab(item.id);
                   setBannerMessage(null);
                 }}
                 className={`w-full h-11 px-3.5 rounded-xl flex items-center justify-between text-sm font-medium transition-colors cursor-pointer ${
@@ -613,7 +677,7 @@ export function PortalWorkspace({
             {user.role !== 'student' && (
               <button
                 type="button"
-                onClick={() => setShowCompose(true)}
+                onClick={openComposeModal}
                 className="h-10 px-3.5 rounded-xl bg-blue-700 hover:bg-blue-800 active:scale-[0.98] text-white text-xs font-semibold transition-transform cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
@@ -624,7 +688,7 @@ export function PortalWorkspace({
             {user.role === 'admin' && (
               <button
                 type="button"
-                onClick={() => setActiveTab('account')}
+                onClick={() => navigateTab('account')}
                 aria-label="내 계정"
                 className="md:hidden min-w-[44px] min-h-[44px] rounded-xl text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
               >
@@ -678,7 +742,7 @@ export function PortalWorkspace({
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('notices')}
+                  onClick={() => navigateTab('notices')}
                   className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 text-left flex flex-col justify-between min-h-[112px] hover:border-slate-300 active:scale-[0.99] transition-transform cursor-pointer"
                 >
                   <p className="text-xs font-medium text-slate-500">전체 공지</p>
@@ -695,7 +759,7 @@ export function PortalWorkspace({
                 {user.role === 'admin' ? (
                   <button
                     type="button"
-                    onClick={() => setActiveTab('smartboard')}
+                    onClick={() => navigateTab('smartboard')}
                     className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 text-left flex flex-col justify-between min-h-[112px] hover:border-slate-300 active:scale-[0.99] transition-transform cursor-pointer"
                   >
                     <p className="text-xs font-medium text-slate-500">
@@ -713,7 +777,7 @@ export function PortalWorkspace({
                 ) : user.role === 'homeroom' ? (
                   <button
                     type="button"
-                    onClick={() => setActiveTab('smartboard')}
+                    onClick={() => navigateTab('smartboard')}
                     className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 text-left flex flex-col justify-between min-h-[112px] hover:border-slate-300 active:scale-[0.99] transition-transform cursor-pointer"
                   >
                     <p className="text-xs font-medium text-slate-500">
@@ -743,8 +807,8 @@ export function PortalWorkspace({
                   type="button"
                   onClick={() =>
                     user.role !== 'student'
-                      ? setActiveTab('roster')
-                      : setActiveTab('account')
+                      ? navigateTab('roster')
+                      : navigateTab('account')
                   }
                   className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 text-left flex flex-col justify-between min-h-[112px] hover:border-slate-300 active:scale-[0.99] transition-transform cursor-pointer"
                 >
@@ -772,7 +836,7 @@ export function PortalWorkspace({
                   </h2>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('notices')}
+                    onClick={() => navigateTab('notices')}
                     className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
                   >
                     전체보기
@@ -795,7 +859,7 @@ export function PortalWorkspace({
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => setSelectedNotice(item)}
+                        onClick={() => openNoticeDetail(item)}
                         className="w-full min-h-[68px] px-5 py-3.5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors flex items-center justify-between gap-3 cursor-pointer"
                       >
                         <div className="min-w-0 space-y-1">
@@ -922,7 +986,7 @@ export function PortalWorkspace({
                       >
                         <button
                           type="button"
-                          onClick={() => setSelectedNotice(item)}
+                          onClick={() => openNoticeDetail(item)}
                           className="text-left flex-1 min-w-0 space-y-1.5 cursor-pointer"
                         >
                           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -1280,7 +1344,7 @@ export function PortalWorkspace({
               onSettingsUpdated={onSettingsUpdated}
               onNoticesChanged={loadNotices}
               onOpenSmartboard={(g, c, demo) => onOpenSmartboard(g, c, demo)}
-              onOpenGlobalCompose={() => setShowCompose(true)}
+              onOpenGlobalCompose={openComposeModal}
               onFeedback={showFeedback}
             />
           )}
@@ -1489,7 +1553,7 @@ export function PortalWorkspace({
                 key={item.id}
                 type="button"
                 onClick={() => {
-                  setActiveTab(item.id);
+                  navigateTab(item.id);
                   setBannerMessage(null);
                 }}
                 className={`relative h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${

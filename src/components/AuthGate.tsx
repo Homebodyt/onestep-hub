@@ -39,6 +39,22 @@ export function AuthGate({
   const [setupError, setSetupError] = useState<string | null>(null);
   const [setupSubmitting, setSetupSubmitting] = useState(false);
 
+  React.useEffect(() => {
+    const onPopState = () => {
+      if (showSetupSheet) {
+        setShowSetupSheet(false);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [showSetupSheet]);
+
+  function openSetupSheet() {
+    setSetupError(null);
+    setShowSetupSheet(true);
+    window.history.pushState({ hicampus: 'setup-sheet' }, '', window.location.href);
+  }
+
   const studentPreview = loginTab === 'student' ? previewStudentId(loginId) : null;
 
   async function handleLoginSubmit(e: React.FormEvent) {
@@ -222,17 +238,19 @@ export function AuthGate({
             </form>
 
             {!bootstrap.initialized && (
-              <div className="pt-1 text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSetupError(null);
-                    setShowSetupSheet(true);
-                  }}
-                  className="text-xs font-semibold text-blue-700 hover:underline py-2 px-3 cursor-pointer"
-                >
-                  처음 사용하시나요? 관리자 초기 설정
-                </button>
+              <div className="pt-2 space-y-2">
+                <div className="rounded-2xl bg-blue-50 border border-blue-200/80 px-4 py-3 text-center space-y-2">
+                  <p className="text-xs text-blue-900 leading-relaxed">
+                    새 데이터베이스에 아직 계정이 없습니다. 아래 버튼으로 <strong>관리자 계정을 1회 생성</strong>하시면 이후부터 영구 저장됩니다.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openSetupSheet}
+                    className="w-full h-11 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    최초 1회 관리자 계정 만들기
+                  </button>
+                </div>
               </div>
             )}
           </div>
