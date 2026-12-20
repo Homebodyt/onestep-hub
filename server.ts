@@ -12,17 +12,22 @@ import {
   verifySessionToken,
 } from './server/security.ts';
 import {
+  defaultClassBoard,
   store,
+  type StoredClassBoard,
   type StoredNotice,
   type StoredSettings,
   type StoredUser,
 } from './server/store.ts';
 import {
   NOTICE_CATEGORIES,
+  SMARTBOARD_THEMES,
+  type ClassBoardConfig,
   type NoticeCategory,
   type NoticeItem,
   type PortalUser,
   type SchoolSettings,
+  type SmartboardThemeId,
   type UserRole,
 } from './src/types/portal.ts';
 
@@ -45,6 +50,10 @@ function mapUser(row: StoredUser): PortalUser {
   };
 }
 
+const VALID_BOARD_THEMES = new Set<SmartboardThemeId>(
+  SMARTBOARD_THEMES.map((t) => t.id)
+);
+
 function mapSettings(row: StoredSettings): SchoolSettings {
   const envAdmin = Boolean(process.env.ADMIN_PASSCODE?.trim());
   const envDept = Boolean(process.env.DEPT_SUBMIT_CODE?.trim());
@@ -54,9 +63,23 @@ function mapSettings(row: StoredSettings): SchoolSettings {
     semester: row.semester,
     ddayTitle: row.dday_title,
     ddayDate: row.dday_date,
+    gradeDdays: row.grade_ddays,
+    lunchMenu: row.lunch_menu,
     smartboardBanner: row.smartboard_banner,
     hasDeptCode: envDept || Boolean(row.dept_code_hash),
     hasEnvAdminOverride: envAdmin,
+  };
+}
+
+function mapClassBoard(row: StoredClassBoard): ClassBoardConfig {
+  return {
+    grade: row.grade,
+    classNum: row.class_num,
+    theme: VALID_BOARD_THEMES.has(row.theme) ? row.theme : 'clean-white',
+    homeroomBanner: row.homeroom_banner,
+    dutyNumbers: row.duty_numbers,
+    timetableText: row.timetable_text,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -289,19 +312,19 @@ app.post('/api/auth/bootstrap-admin', (req, res) => {
       {
         title: '3학년 2반 자습실 좌석 배치 및 야간자율학습 신청 확인',
         content:
-          '오늘 종례 전까지 야간자율학습 참여 요일 변경 사항이 있는 학생은 담임 교탁 앞 명단에 체크해 주세요.',
+          '오늘 종례 전까지 야간자율학습 참여 요일 변경 사항이 있는 학생은 QR 신청서로 제출해 주세요.',
         category: '학급공지',
         department: '3학년 2반 담임',
         author_name: '김담임',
         author_user_id: homeroomUser.id,
         target_grade: 3,
         target_class: 2,
-        is_pinned: 0,
+        is_pinned: 1,
         is_urgent: 0,
         show_on_board: 1,
-        due_date: '2026-03-25',
-        attachment_label: null,
-        attachment_url: null,
+        due_date: '2026-04-08',
+        attachment_label: '야간자율학습 신청서 작성',
+        attachment_url: 'https://forms.gle',
         status: 'published',
       },
       {
@@ -332,6 +355,16 @@ app.post('/api/auth/bootstrap-admin', (req, res) => {
         updated_at: ts,
       });
     }
+
+    state.classBoards['3-2'] = {
+      grade: 3,
+      class_num: 2,
+      theme: 'clean-white',
+      homeroom_banner: '오늘 5교시 수학 수행평가 준비물(검정 볼펜) 꼭 챙기세요.',
+      duty_numbers: '주번 15·16번 / 청소 7·8번',
+      timetable_text: '1 문학, 2 미적분, 3 영어독해, 4 물리학Ⅱ, 5 화학Ⅱ, 6 체육, 7 자율',
+      updated_at: ts,
+    };
   }
 
   store.save();
@@ -478,6 +511,8 @@ app.patch(
       semester,
       ddayTitle,
       ddayDate,
+      gradeDdays,
+      lunchMenu,
       smartboardBanner,
       newDeptCode,
     } = req.body ?? {};
@@ -501,6 +536,27 @@ app.patch(
     }
     if (isValidIsoDate(ddayDate)) {
       current.dday_date = ddayDate.trim();
+    }
+    if (gradeDdays && typeof gradeDdays === 'object') {
+      for (const gk of ['1', '2', '3'] as const) {
+        const entry = (gradeDdays as Record<string, unknown>)[gk];
+        if (entry && typeof entry === 'object') {
+          const rec = entry as Record<string, unknown>;
+          const nextTitle =
+            typeof rec.title === 'string' && rec.title.trim().length >= 1
+              ? rec.title.trim().slice(0, 60)
+              : current.grade_ddays[gk].title;
+          const nextDate = isValidIsoDate(rec.date)
+            ? rec.date.trim()
+            : current.grade_ddays[gk].date;
+          current.grade_ddays[gk] = { title: nextTitle, date: nextDate };
+        }
+      }
+      current.dday_title = current.grade_ddays['3'].title;
+      current.dday_date = current.grade_ddays['3'].date;
+    }
+    if (typeof lunchMenu === 'string') {
+      current.lunch_menu = lunchMenu.trim().slice(0, 260);
     }
     if (typeof smartboardBanner === 'string') {
       current.smartboard_banner = smartboardBanner.trim().slice(0, 140);
@@ -1256,6 +1312,101 @@ app.delete(
   }
 );
 
+app.get(
+  '/api/smartboard-config',
+  requireAuth,
+  requireRoles('admin', 'homeroom'),
+  (req: AuthedRequest, res) => {
+    const actor = req.authUser!;
+    let grade = Number(req.query.grade);
+    let classNum = Number(req.query.classNum);
+
+    if (actor.role === 'homeroom') {
+      grade = actor.grade ?? 3;
+      classNum = actor.classNum ?? 1;
+    } else {
+      grade = Number.isInteger(grade) && grade >= 1 && grade <= 3 ? grade : 3;
+      classNum =
+        Number.isInteger(classNum) && classNum >= 1 && classNum <= 20
+          ? classNum
+          : 1;
+    }
+
+    const key = `${grade}-${classNum}`;
+    const state = store.getState();
+    const existing = state.classBoards[key] ?? defaultClassBoard(grade, classNum);
+    res.json({ config: mapClassBoard(existing) });
+  }
+);
+
+app.patch(
+  '/api/smartboard-config',
+  requireAuth,
+  requireRoles('admin', 'homeroom'),
+  (req: AuthedRequest, res) => {
+    const actor = req.authUser!;
+    const body = req.body ?? {};
+    let grade = Number(body.grade);
+    let classNum = Number(body.classNum);
+
+    if (actor.role === 'homeroom') {
+      if (!actor.grade || !actor.classNum) {
+        res.status(403).json({ error: '담당 학급 정보가 없는 교사 계정입니다.' });
+        return;
+      }
+      if (
+        (Number.isInteger(grade) && grade !== actor.grade) ||
+        (Number.isInteger(classNum) && classNum !== actor.classNum)
+      ) {
+        res
+          .status(403)
+          .json({ error: '담당 학급의 전자칠판 설정만 수정할 수 있습니다.' });
+        return;
+      }
+      grade = actor.grade;
+      classNum = actor.classNum;
+    } else {
+      if (
+        !Number.isInteger(grade) ||
+        grade < 1 ||
+        grade > 3 ||
+        !Number.isInteger(classNum) ||
+        classNum < 1 ||
+        classNum > 20
+      ) {
+        res.status(400).json({ error: '올바른 학년(1~3)·반(1~20)을 선택해 주세요.' });
+        return;
+      }
+    }
+
+    const state = store.getState();
+    const key = `${grade}-${classNum}`;
+    const existing = state.classBoards[key] ?? defaultClassBoard(grade, classNum);
+
+    if (typeof body.theme === 'string') {
+      if (!VALID_BOARD_THEMES.has(body.theme as SmartboardThemeId)) {
+        res.status(400).json({ error: '지원하지 않는 전자칠판 테마입니다.' });
+        return;
+      }
+      existing.theme = body.theme as SmartboardThemeId;
+    }
+    if (typeof body.homeroomBanner === 'string') {
+      existing.homeroom_banner = body.homeroomBanner.trim().slice(0, 140);
+    }
+    if (typeof body.dutyNumbers === 'string') {
+      existing.duty_numbers = body.dutyNumbers.trim().slice(0, 120);
+    }
+    if (typeof body.timetableText === 'string') {
+      existing.timetable_text = body.timetableText.trim().slice(0, 300);
+    }
+    existing.updated_at = store.now();
+    state.classBoards[key] = existing;
+    store.save();
+
+    res.json({ config: mapClassBoard(existing) });
+  }
+);
+
 app.get('/api/smartboard', (req, res) => {
   const grade = Number(req.query.grade);
   const classNum = Number(req.query.classNum);
@@ -1268,54 +1419,92 @@ app.get('/api/smartboard', (req, res) => {
 
   const state = store.getState();
   const settings = state.settings;
-  const boardNotices = state.notices
-    .filter(
-      (n) =>
-        n.status === 'published' &&
-        n.show_on_board === 1 &&
-        (n.target_grade === 0 ||
-          (n.target_grade === safeGrade &&
-            (n.target_class === 0 || n.target_class === safeClass)))
-    )
-    .sort((a, b) => {
+  const classKey = `${safeGrade}-${safeClass}`;
+  const classBoard = mapClassBoard(
+    state.classBoards[classKey] ?? defaultClassBoard(safeGrade, safeClass)
+  );
+  const gradeKey = String(safeGrade) as '1' | '2' | '3';
+  const resolvedDday = settings.grade_ddays?.[gradeKey] ?? {
+    title: settings.dday_title,
+    date: settings.dday_date,
+  };
+
+  const sortNotices = (list: StoredNotice[]) =>
+    list.sort((a, b) => {
       if (b.is_urgent !== a.is_urgent) return b.is_urgent - a.is_urgent;
       if (b.is_pinned !== a.is_pinned) return b.is_pinned - a.is_pinned;
-      const aClass =
-        a.target_grade === safeGrade && a.target_class === safeClass ? 0 : 1;
-      const bClass =
-        b.target_grade === safeGrade && b.target_class === safeClass ? 0 : 1;
-      if (aClass !== bClass) return aClass - bClass;
       if (b.created_at !== a.created_at) {
         return b.created_at.localeCompare(a.created_at);
       }
       return b.id - a.id;
-    })
-    .slice(0, 16);
+    });
+
+  const mapBoardNotice = (r: StoredNotice) => ({
+    id: r.id,
+    title: r.title,
+    content: r.content,
+    category: r.category,
+    department: r.department,
+    authorName: r.author_name,
+    targetGrade: r.target_grade,
+    targetClass: r.target_class,
+    isPinned: r.is_pinned === 1,
+    isUrgent: r.is_urgent === 1,
+    dueDate: r.due_date,
+    attachmentLabel: r.attachment_label,
+    attachmentUrl: r.attachment_url,
+    createdAt: r.created_at,
+  });
+
+  const publishedBoard = state.notices.filter(
+    (n) => n.status === 'published' && n.show_on_board === 1
+  );
+
+  const schoolNotices = sortNotices(
+    publishedBoard.filter(
+      (n) =>
+        n.target_grade === 0 ||
+        (n.target_grade === safeGrade && n.target_class === 0)
+    )
+  )
+    .slice(0, 12)
+    .map(mapBoardNotice);
+
+  const classNotices = sortNotices(
+    publishedBoard.filter(
+      (n) => n.target_grade === safeGrade && n.target_class === safeClass
+    )
+  )
+    .slice(0, 12)
+    .map(mapBoardNotice);
+
+  const combinedNotices = [...classNotices, ...schoolNotices];
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const upcomingDeadlines = combinedNotices
+    .filter((n) => n.dueDate && n.dueDate >= todayIso)
+    .sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))
+    .slice(0, 6);
 
   res.json({
     schoolName: settings.school_name,
     academicYear: settings.academic_year,
     semester: settings.semester,
-    ddayTitle: settings.dday_title,
-    ddayDate: settings.dday_date,
-    smartboardBanner: settings.smartboard_banner,
     grade: safeGrade,
     classNum: safeClass,
+    theme: classBoard.theme,
+    ddayTitle: resolvedDday.title,
+    ddayDate: resolvedDday.date,
+    lunchMenu: settings.lunch_menu,
+    smartboardBanner: settings.smartboard_banner,
+    homeroomBanner: classBoard.homeroomBanner,
+    dutyNumbers: classBoard.dutyNumbers,
+    timetableText: classBoard.timetableText,
     generatedAt: new Date().toISOString(),
-    notices: boardNotices.map((r) => ({
-      id: r.id,
-      title: r.title,
-      content: r.content,
-      category: r.category,
-      department: r.department,
-      authorName: r.author_name,
-      targetGrade: r.target_grade,
-      targetClass: r.target_class,
-      isPinned: r.is_pinned === 1,
-      isUrgent: r.is_urgent === 1,
-      dueDate: r.due_date,
-      createdAt: r.created_at,
-    })),
+    schoolNotices,
+    classNotices,
+    upcomingDeadlines,
+    notices: combinedNotices,
   });
 });
 

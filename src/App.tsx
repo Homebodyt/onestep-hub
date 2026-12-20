@@ -172,7 +172,6 @@ export default function App() {
           );
         }}
         onOpenDepartmentIntake={() => setPublicScreen('department')}
-        onOpenSmartboard={() => openSmartboard(3, 2)}
       />
       <OfflineIndicator />
     </>

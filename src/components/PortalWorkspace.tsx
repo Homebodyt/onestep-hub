@@ -37,10 +37,12 @@ import {
 } from '../types/portal.ts';
 import { NoticeComposeModal } from './NoticeComposeModal.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
+import { SmartboardManagerPanel } from './SmartboardManagerPanel.tsx';
 
 type WorkspaceTab =
   | 'home'
   | 'notices'
+  | 'smartboard'
   | 'approvals'
   | 'roster'
   | 'settings'
@@ -190,7 +192,15 @@ export function PortalWorkspace({
     [notices]
   );
 
-  const dday = computeDday(settings.ddayDate);
+  const userGradeKey =
+    user.grade && (user.grade === 1 || user.grade === 2 || user.grade === 3)
+      ? (String(user.grade) as '1' | '2' | '3')
+      : null;
+  const activeDdayConfig =
+    userGradeKey && settings.gradeDdays?.[userGradeKey]
+      ? settings.gradeDdays[userGradeKey]
+      : { title: settings.ddayTitle, date: settings.ddayDate };
+  const dday = computeDday(activeDdayConfig.date);
 
   async function handleApproveNotice(
     noticeId: number,
@@ -426,6 +436,16 @@ export function PortalWorkspace({
   }> = [
     { id: 'home', label: '홈', shortLabel: '홈', icon: Home },
     { id: 'notices', label: '공지 · 안내', shortLabel: '공지', icon: Bell },
+    ...(user.role !== 'student'
+      ? [
+          {
+            id: 'smartboard' as const,
+            label: '전자칠판 관리',
+            shortLabel: '전자칠판',
+            icon: Monitor,
+          },
+        ]
+      : []),
     ...(user.role === 'admin'
       ? [
           {
@@ -451,7 +471,7 @@ export function PortalWorkspace({
       ? [
           {
             id: 'settings' as const,
-            label: '학교 · 칠판 설정',
+            label: '학교 설정',
             shortLabel: '설정',
             icon: Settings,
           },
@@ -460,10 +480,10 @@ export function PortalWorkspace({
     { id: 'account', label: '내 정보', shortLabel: '내정보', icon: User },
   ];
 
-  // Mobile bottom bar uses up to 5 crisp tabs (for admin, account lives inside settings/header or top-right)
+  // Mobile bottom bar uses up to 5 crisp thumb-zone tabs
   const mobileBottomTabs =
     user.role === 'admin'
-      ? navItems.filter((i) => i.id !== 'account')
+      ? navItems.filter((i) => i.id !== 'account' && i.id !== 'roster')
       : navItems;
 
   const activeNavTitle =
@@ -533,24 +553,37 @@ export function PortalWorkspace({
           </div>
           <PWAInstallButton variant="sidebar" />
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                onOpenSmartboard(user.grade ?? 3, user.classNum ?? 1)
-              }
-              className="flex-1 h-10 px-3 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-            >
-              <Monitor className="w-3.5 h-3.5" />
-              전자칠판
-            </button>
-            <button
-              type="button"
-              onClick={onLogout}
-              aria-label="로그아웃"
-              className="h-10 w-10 rounded-xl border border-slate-300 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-center"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            {user.role !== 'student' ? (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenSmartboard(user.grade ?? 3, user.classNum ?? 1)
+                }
+                className="flex-1 h-10 px-3 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                전자칠판 열기
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="flex-1 h-10 px-3 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                로그아웃
+              </button>
+            )}
+            {user.role !== 'student' && (
+              <button
+                type="button"
+                onClick={onLogout}
+                aria-label="로그아웃"
+                className="h-10 w-10 rounded-xl border border-slate-300 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-center"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </aside>
@@ -577,7 +610,7 @@ export function PortalWorkspace({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {user.role !== 'student' ? (
+            {user.role !== 'student' && (
               <button
                 type="button"
                 onClick={() => setShowCompose(true)}
@@ -585,18 +618,6 @@ export function PortalWorkspace({
               >
                 <Plus className="w-4 h-4" />
                 공지 작성
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenSmartboard(user.grade ?? 3, user.classNum ?? 1)
-                }
-                aria-label="학급 전자칠판 보기"
-                className="min-h-[44px] px-3 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <Monitor className="w-4 h-4" />
-                전자칠판
               </button>
             )}
 
@@ -643,14 +664,14 @@ export function PortalWorkspace({
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div className="bg-blue-700 text-white rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[112px]">
                   <p className="text-xs font-medium text-blue-100 truncate">
-                    {settings.ddayTitle}
+                    {activeDdayConfig.title}
                   </p>
                   <div>
                     <p className="text-3xl font-bold font-mono-tabular tracking-tight">
                       {dday.label}
                     </p>
                     <p className="text-[11px] text-blue-200 font-mono-tabular mt-0.5">
-                      {formatShortDate(settings.ddayDate)}
+                      {formatShortDate(activeDdayConfig.date)}
                     </p>
                   </div>
                 </div>
@@ -674,41 +695,48 @@ export function PortalWorkspace({
                 {user.role === 'admin' ? (
                   <button
                     type="button"
-                    onClick={() => setActiveTab('approvals')}
+                    onClick={() => setActiveTab('smartboard')}
                     className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 text-left flex flex-col justify-between min-h-[112px] hover:border-slate-300 active:scale-[0.99] transition-transform cursor-pointer"
                   >
                     <p className="text-xs font-medium text-slate-500">
-                      부서 접수 대기
+                      학급 전자칠판 관리
                     </p>
                     <div>
-                      <p className="text-3xl font-bold text-amber-600 font-mono-tabular">
-                        {pendingCount}
+                      <p className="text-lg font-bold text-slate-900">
+                        전체 · 학급별
                       </p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        탭하여 승인 · 게시
+                      <p className="text-[11px] text-blue-700 font-semibold mt-0.5">
+                        테마 · 급식 · 디데이 설정 →
+                      </p>
+                    </div>
+                  </button>
+                ) : user.role === 'homeroom' ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('smartboard')}
+                    className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 text-left flex flex-col justify-between min-h-[112px] hover:border-slate-300 active:scale-[0.99] transition-transform cursor-pointer"
+                  >
+                    <p className="text-xs font-medium text-slate-500">
+                      우리 반 전자칠판
+                    </p>
+                    <div>
+                      <p className="text-lg font-bold text-slate-900">
+                        {user.grade}학년 {user.classNum}반
+                      </p>
+                      <p className="text-[11px] text-blue-700 font-semibold mt-0.5">
+                        안내 · 테마 관리 →
                       </p>
                     </div>
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenSmartboard(user.grade ?? 3, user.classNum ?? 1)
-                    }
-                    className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 text-left flex flex-col justify-between min-h-[112px] hover:border-slate-300 active:scale-[0.99] transition-transform cursor-pointer"
-                  >
+                  <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 text-left flex flex-col justify-between min-h-[112px]">
                     <p className="text-xs font-medium text-slate-500">
-                      학급 전자칠판
+                      오늘의 급식
                     </p>
-                    <div>
-                      <p className="text-lg font-bold text-slate-900">
-                        {user.grade ? `${user.grade}학년 ${user.classNum}반` : '전체 학급'}
-                      </p>
-                      <p className="text-[11px] text-blue-700 font-semibold mt-0.5">
-                        대형 화면 열기 →
-                      </p>
-                    </div>
-                  </button>
+                    <p className="text-xs font-medium text-slate-800 line-clamp-3 leading-relaxed">
+                      {settings.lunchMenu || '등록된 급식 메뉴가 없습니다.'}
+                    </p>
+                  </div>
                 )}
 
                 <button
@@ -1240,6 +1268,21 @@ export function PortalWorkspace({
                 )}
               </div>
             </div>
+          )}
+
+          {/* TAB: SMARTBOARD MANAGER (Admin & Homeroom Teachers Only) */}
+          {activeTab === 'smartboard' && user.role !== 'student' && (
+            <SmartboardManagerPanel
+              token={token}
+              user={user}
+              settings={settings}
+              notices={notices}
+              onSettingsUpdated={onSettingsUpdated}
+              onNoticesChanged={loadNotices}
+              onOpenSmartboard={(g, c) => onOpenSmartboard(g, c)}
+              onOpenGlobalCompose={() => setShowCompose(true)}
+              onFeedback={showFeedback}
+            />
           )}
 
           {/* TAB: SETTINGS (Admin) */}

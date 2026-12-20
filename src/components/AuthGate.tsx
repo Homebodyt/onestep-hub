@@ -11,14 +11,12 @@ interface AuthGateProps {
     settings: SchoolSettings;
   }) => void;
   onOpenDepartmentIntake: () => void;
-  onOpenSmartboard: () => void;
 }
 
 export function AuthGate({
   bootstrap,
   onAuthenticated,
   onOpenDepartmentIntake,
-  onOpenSmartboard,
 }: AuthGateProps) {
   const [loginTab, setLoginTab] = useState<'student' | 'teacher'>('student');
   const [loginId, setLoginId] = useState('');
@@ -240,24 +238,14 @@ export function AuthGate({
           </div>
         </div>
 
-        {/* Minimal Footer Utility Links */}
-        <div className="pt-8 sm:pt-6 flex items-center justify-center gap-3 text-xs text-slate-400">
+        {/* Minimal Footer Utility Link */}
+        <div className="pt-8 sm:pt-6 flex items-center justify-center text-xs text-slate-400">
           <button
             type="button"
             onClick={onOpenDepartmentIntake}
-            className="py-1.5 px-1 hover:text-slate-600 transition-colors cursor-pointer"
+            className="py-1.5 px-2 hover:text-slate-600 transition-colors cursor-pointer"
           >
-            부서 공지 접수
-          </button>
-          <span aria-hidden="true" className="text-slate-300">
-            ·
-          </span>
-          <button
-            type="button"
-            onClick={onOpenSmartboard}
-            className="py-1.5 px-1 hover:text-slate-600 transition-colors cursor-pointer"
-          >
-            학급 전자칠판
+            타 부서 선생님 공지 접수
           </button>
         </div>
       </div>
