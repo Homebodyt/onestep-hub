@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthGate } from './components/AuthGate.tsx';
 import { DepartmentIntakeView } from './components/DepartmentIntakeView.tsx';
 import { PortalWorkspace } from './components/PortalWorkspace.tsx';
@@ -13,6 +13,7 @@ function readInitialRouteParams(): {
   initialScreen: PublicScreen;
   grade: number;
   classNum: number;
+  demo: boolean;
 } {
   const params = new URLSearchParams(window.location.search);
   const mode = params.get('mode');
@@ -24,6 +25,7 @@ function readInitialRouteParams(): {
     initialScreen,
     grade: Number.isInteger(g) && g >= 1 && g <= 3 ? g : 3,
     classNum: Number.isInteger(c) && c >= 1 && c <= 20 ? c : 2,
+    demo: params.get('demo') === '1',
   };
 }
 
@@ -42,12 +44,32 @@ export default function App() {
   );
   const [boardGrade, setBoardGrade] = useState(initialRoute.grade);
   const [boardClassNum, setBoardClassNum] = useState(initialRoute.classNum);
+  const [boardDemo, setBoardDemo] = useState(initialRoute.demo);
+
+  // Track whether sub-screen was pushed onto history from inside the app
+  const pushedSubscreenRef = useRef(false);
 
   const fetchBootstrap = useCallback(async () => {
     setLoadError(null);
     try {
       const data = await apiFetch<BootstrapStatus>('/api/bootstrap/status');
       setBootstrap(data);
+
+      // Silently restore active HttpOnly cookie session if present
+      try {
+        const me = await apiFetch<{
+          token: string;
+          user: PortalUser;
+          settings: SchoolSettings;
+        }>('/api/auth/me');
+        if (me.user && me.settings) {
+          setToken(me.token || '__cookie__');
+          setUser(me.user);
+          setSettings(me.settings);
+        }
+      } catch {
+        // Not signed in yet — stay on AuthGate
+      }
     } catch {
       setLoadError('학교 포털 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     }
@@ -57,34 +79,114 @@ export default function App() {
     void fetchBootstrap();
   }, [fetchBootstrap]);
 
-  function openSmartboard(grade = 3, classNum = 2) {
+  // Handle Android / browser Back button cleanly instead of closing the app
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      const st = event.state as {
+        hicampus?: string;
+        grade?: number;
+        classNum?: number;
+        demo?: boolean;
+      } | null;
+
+      if (st?.hicampus === 'smartboard') {
+        setBoardGrade(st.grade ?? 3);
+        setBoardClassNum(st.classNum ?? 2);
+        setBoardDemo(Boolean(st.demo));
+        setPublicScreen('smartboard');
+        return;
+      }
+      if (st?.hicampus === 'department') {
+        setPublicScreen('department');
+        return;
+      }
+
+      pushedSubscreenRef.current = false;
+      setPublicScreen('auth');
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  function openSmartboard(grade = 3, classNum = 2, demo = false) {
     setBoardGrade(grade);
     setBoardClassNum(classNum);
+    setBoardDemo(demo);
     setPublicScreen('smartboard');
+    pushedSubscreenRef.current = true;
+    const url = new URL(window.location.href);
+    url.searchParams.set('mode', 'board');
+    url.searchParams.set('grade', String(grade));
+    url.searchParams.set('class', String(classNum));
+    if (demo) {
+      url.searchParams.set('demo', '1');
+    } else {
+      url.searchParams.delete('demo');
+    }
+    window.history.pushState(
+      { hicampus: 'smartboard', grade, classNum, demo },
+      '',
+      url.toString()
+    );
   }
 
   function exitSmartboard() {
+    if (pushedSubscreenRef.current) {
+      pushedSubscreenRef.current = false;
+      window.history.back();
+      return;
+    }
     const url = new URL(window.location.href);
     url.searchParams.delete('mode');
     url.searchParams.delete('grade');
     url.searchParams.delete('class');
-    window.history.replaceState({}, '', url.toString());
+    url.searchParams.delete('demo');
+    window.history.replaceState({ hicampus: 'home' }, '', url.toString());
     setPublicScreen('auth');
   }
 
-  function handleLogout() {
+  function openDepartmentIntake() {
+    setPublicScreen('department');
+    pushedSubscreenRef.current = true;
+    const url = new URL(window.location.href);
+    url.searchParams.set('mode', 'dept');
+    window.history.pushState({ hicampus: 'department' }, '', url.toString());
+  }
+
+  function exitDepartmentIntake() {
+    if (pushedSubscreenRef.current) {
+      pushedSubscreenRef.current = false;
+      window.history.back();
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete('mode');
+    window.history.replaceState({ hicampus: 'home' }, '', url.toString());
+    setPublicScreen('auth');
+  }
+
+  async function handleLogout() {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network errors when clearing cookie
+    }
     setToken(null);
     setUser(null);
     setSettings(null);
+    pushedSubscreenRef.current = false;
     setPublicScreen('auth');
     void fetchBootstrap();
   }
 
-  if (publicScreen === 'smartboard') {
+  // Standalone unauthenticated smartboard mode (classroom PC direct URL)
+  if (publicScreen === 'smartboard' && !(token && user && settings)) {
     return (
       <SmartboardView
         initialGrade={boardGrade}
         initialClassNum={boardClassNum}
+        initialDemo={boardDemo}
         onExit={exitSmartboard}
       />
     );
@@ -120,7 +222,7 @@ export default function App() {
     return (
       <DepartmentIntakeView
         schoolName={bootstrap.schoolName}
-        onBack={() => setPublicScreen('auth')}
+        onBack={exitDepartmentIntake}
       />
     );
   }
@@ -128,26 +230,38 @@ export default function App() {
   if (token && user && settings) {
     return (
       <>
-        <PortalWorkspace
-          token={token}
-          user={user}
-          settings={settings}
-          onSettingsUpdated={(next) => {
-            setSettings(next);
-            setBootstrap((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    schoolName: next.schoolName,
-                    academicYear: next.academicYear,
-                    semester: next.semester,
-                  }
-                : prev
-            );
-          }}
-          onOpenSmartboard={(g, c) => openSmartboard(g ?? 3, c ?? 2)}
-          onLogout={handleLogout}
-        />
+        <div className={publicScreen === 'smartboard' ? 'hidden' : 'block'}>
+          <PortalWorkspace
+            token={token}
+            user={user}
+            settings={settings}
+            onSettingsUpdated={(next) => {
+              setSettings(next);
+              setBootstrap((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      schoolName: next.schoolName,
+                      academicYear: next.academicYear,
+                      semester: next.semester,
+                    }
+                  : prev
+              );
+            }}
+            onOpenSmartboard={(g, c, demo) =>
+              openSmartboard(g ?? 3, c ?? 2, demo ?? false)
+            }
+            onLogout={handleLogout}
+          />
+        </div>
+        {publicScreen === 'smartboard' && (
+          <SmartboardView
+            initialGrade={boardGrade}
+            initialClassNum={boardClassNum}
+            initialDemo={boardDemo}
+            onExit={exitSmartboard}
+          />
+        )}
         <OfflineIndicator />
       </>
     );
@@ -170,8 +284,10 @@ export default function App() {
                 }
               : prev
           );
+          // Push a clean workspace entry so pressing Android Back doesn't exit immediately
+          window.history.pushState({ hicampus: 'workspace' }, '', window.location.pathname);
         }}
-        onOpenDepartmentIntake={() => setPublicScreen('department')}
+        onOpenDepartmentIntake={openDepartmentIntake}
       />
       <OfflineIndicator />
     </>

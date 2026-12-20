@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
+  Maximize2,
   Monitor,
   Plus,
   QrCode,
@@ -17,8 +18,13 @@ import {
   type NoticeItem,
   type PortalUser,
   type SchoolSettings,
+  type SmartboardPayload,
   type SmartboardThemeId,
 } from '../types/portal.ts';
+import {
+  buildDemoSmartboardPayload,
+  SmartboardCanvas,
+} from './SmartboardCanvas.tsx';
 
 interface SmartboardManagerPanelProps {
   token: string;
@@ -27,7 +33,7 @@ interface SmartboardManagerPanelProps {
   notices: NoticeItem[];
   onSettingsUpdated: (settings: SchoolSettings) => void;
   onNoticesChanged: () => Promise<void>;
-  onOpenSmartboard: (grade: number, classNum: number) => void;
+  onOpenSmartboard: (grade: number, classNum: number, demo?: boolean) => void;
   onOpenGlobalCompose: () => void;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
@@ -58,7 +64,11 @@ export function SmartboardManagerPanel({
   const [homeroomBanner, setHomeroomBanner] = useState('');
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  // Quick class-specific notice form (right column of this class's smartboard)
+  // Inline 16:9 live preview toggle (defaults to Demo when class has no notices yet so layout is immediately clear)
+  const [previewMode, setPreviewMode] = useState<'demo' | 'live'>('demo');
+  const [now, setNow] = useState(() => new Date());
+
+  // Quick class-specific notice form
   const [classTitle, setClassTitle] = useState('');
   const [classContent, setClassContent] = useState('');
   const [classDueDate, setClassDueDate] = useState('');
@@ -78,6 +88,11 @@ export function SmartboardManagerPanel({
     setLunchMenu(settings.lunchMenu);
     setSchoolBanner(settings.smartboardBanner);
   }, [settings]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const loadClassConfig = useCallback(async () => {
     setLoadingConfig(true);
@@ -136,6 +151,71 @@ export function SmartboardManagerPanel({
       ),
     [notices, grade]
   );
+
+  // Live 16:9 preview payload reflecting current edits immediately
+  const previewPayload: SmartboardPayload = useMemo(() => {
+    if (previewMode === 'demo') {
+      const base = buildDemoSmartboardPayload(
+        grade,
+        classNum,
+        settings.schoolName,
+        theme
+      );
+      return {
+        ...base,
+        timetableText: timetableText.trim() || base.timetableText,
+        dutyNumbers: dutyNumbers.trim() || base.dutyNumbers,
+        homeroomBanner: homeroomBanner.trim() || base.homeroomBanner,
+        lunchMenu: lunchMenu.trim() || base.lunchMenu,
+      };
+    }
+
+    const gradeKey = String(grade) as '1' | '2' | '3';
+    const dday = gradeDdays[gradeKey] ?? {
+      title: settings.ddayTitle,
+      date: settings.ddayDate,
+    };
+    const combined = [...classBoardNotices, ...schoolBoardNotices];
+    const upcomingDeadlines = combined
+      .filter((n) => Boolean(n.dueDate))
+      .sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''));
+
+    return {
+      schoolName: settings.schoolName,
+      academicYear: settings.academicYear,
+      semester: settings.semester,
+      grade,
+      classNum,
+      theme,
+      ddayTitle: dday.title,
+      ddayDate: dday.date,
+      lunchMenu,
+      smartboardBanner: schoolBanner,
+      homeroomBanner,
+      dutyNumbers,
+      timetableText,
+      generatedAt: now.toISOString(),
+      schoolNotices: schoolBoardNotices,
+      classNotices: classBoardNotices,
+      upcomingDeadlines,
+      notices: combined,
+    };
+  }, [
+    previewMode,
+    grade,
+    classNum,
+    settings,
+    theme,
+    timetableText,
+    dutyNumbers,
+    homeroomBanner,
+    lunchMenu,
+    schoolBanner,
+    gradeDdays,
+    classBoardNotices,
+    schoolBoardNotices,
+    now,
+  ]);
 
   async function handleCopyUrl() {
     try {
@@ -206,6 +286,7 @@ export function SmartboardManagerPanel({
       setClassFormUrl('');
       setClassUrgent(false);
       await onNoticesChanged();
+      setPreviewMode('live');
       onFeedback('ok', `${grade}학년 ${classNum}반 전자칠판 안내를 등록했습니다.`);
     } catch (err) {
       onFeedback(
@@ -274,98 +355,129 @@ export function SmartboardManagerPanel({
 
   return (
     <div className="space-y-5">
-      {/* Top Action Card: Class Selector + Open Fullscreen + Copy URL */}
-      <section className="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-4">
+      {/* 1. Real 16:9 Horizontal Classroom Smartboard Live Preview */}
+      <section className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              {isAdmin ? '학급별 전자칠판 관리' : `${grade}학년 ${classNum}반 전자칠판 관리`}
+              {grade}학년 {classNum}반 전자칠판 16:9 가로 미리보기
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              교실 전자칠판에서 아래 전용 주소를 열어두면 로그인 없이 자동 갱신됩니다.
+              실제 교실 전자칠판에 뜨는 가로 비율 그대로입니다. 공지를 터치하면 QR 팝업도 바로 테스트할 수 있습니다.
             </p>
           </div>
 
-          {isAdmin && (
-            <div className="flex items-center gap-2 shrink-0">
-              <select
-                aria-label="관리할 학년"
-                value={grade}
-                onChange={(e) => setGrade(Number(e.target.value))}
-                className="h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900"
+          <div className="flex items-center flex-wrap gap-2 shrink-0">
+            {isAdmin && (
+              <>
+                <select
+                  aria-label="관리할 학년"
+                  value={grade}
+                  onChange={(e) => setGrade(Number(e.target.value))}
+                  className="h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                >
+                  <option value={1}>1학년</option>
+                  <option value={2}>2학년</option>
+                  <option value={3}>3학년</option>
+                </select>
+                <select
+                  aria-label="관리할 반"
+                  value={classNum}
+                  onChange={(e) => setClassNum(Number(e.target.value))}
+                  className="h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900"
+                >
+                  {Array.from({ length: 15 }, (_, i) => i + 1).map((c) => (
+                    <option key={c} value={c}>
+                      {c}반
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            <div className="inline-flex p-0.5 rounded-xl bg-slate-100">
+              <button
+                type="button"
+                onClick={() => setPreviewMode('demo')}
+                className={`h-8 px-2.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  previewMode === 'demo'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500'
+                }`}
               >
-                <option value={1}>1학년</option>
-                <option value={2}>2학년</option>
-                <option value={3}>3학년</option>
-              </select>
-              <select
-                aria-label="관리할 반"
-                value={classNum}
-                onChange={(e) => setClassNum(Number(e.target.value))}
-                className="h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900"
+                예시 채움
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewMode('live')}
+                className={`h-8 px-2.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  previewMode === 'live'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500'
+                }`}
               >
-                {Array.from({ length: 15 }, (_, i) => i + 1).map((c) => (
-                  <option key={c} value={c}>
-                    {c}반
-                  </option>
-                ))}
-              </select>
+                실제 입력
+              </button>
             </div>
-          )}
+          </div>
         </div>
 
-        <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-slate-500">
-              {grade}학년 {classNum}반 전용 전자칠판 주소
-            </p>
-            <p className="text-xs font-mono-tabular text-slate-800 truncate mt-0.5">
-              {boardUrl}
-            </p>
+        {/* True 16:9 Scaled Horizontal Monitor Frame */}
+        <div className="rounded-xl overflow-hidden border-2 border-slate-800 shadow-md bg-slate-900">
+          <SmartboardCanvas
+            data={previewPayload}
+            themeId={theme}
+            now={now}
+            isDemo={previewMode === 'demo'}
+            fitMode="width"
+          />
+        </div>
+
+        {/* Quick Actions & Classroom Display Guide */}
+        <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-slate-500">
+                교실 전자칠판 전용 주소 (로그인 불필요 · 1분 자동 갱신)
+              </p>
+              <p className="text-xs font-mono-tabular text-slate-800 truncate mt-0.5">
+                {boardUrl}
+              </p>
+            </div>
+            <div className="flex items-center flex-wrap gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleCopyUrl()}
+                className="h-9 px-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                {copiedUrl ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                {copiedUrl ? '복사됨' : '주소 복사'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenSmartboard(grade, classNum, previewMode === 'demo')}
+                className="h-9 px-3.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                크게 보기 (전체화면)
+              </button>
+            </div>
           </div>
-          <div className="flex items-center flex-wrap gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void handleCopyUrl()}
-              className="h-10 px-3.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              {copiedUrl ? (
-                <Check className="w-4 h-4 text-emerald-600" />
-              ) : (
-                <Copy className="w-4 h-4" />
-              )}
-              {copiedUrl ? '복사됨' : '주소 복사'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const url = new URL(window.location.href);
-                url.searchParams.set('demo', '1');
-                window.history.replaceState({}, '', url.toString());
-                onOpenSmartboard(grade, classNum);
-              }}
-              className="h-10 px-3.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              예시 미리보기
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const url = new URL(window.location.href);
-                url.searchParams.delete('demo');
-                window.history.replaceState({}, '', url.toString());
-                onOpenSmartboard(grade, classNum);
-              }}
-              className="h-10 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Monitor className="w-4 h-4" />
-              전체화면 열기
-            </button>
+
+          <div className="pt-2 border-t border-slate-200/70 text-[11px] text-slate-600 leading-relaxed flex items-start gap-2">
+            <Monitor className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+            <span>
+              <strong>교실 칠판에 띄우는 방법:</strong> 교실 PC 또는 전자칠판 크롬 브라우저에 위 반 전용 주소를 북마크·시작페이지로 등록해 두고 <strong className="font-mono-tabular">F11</strong>(전체화면)만 누르시면 로그인 없이 하루 종일 자동 표시됩니다.
+            </span>
           </div>
         </div>
       </section>
 
-      {/* Per-Class Design Theme & Info Form */}
+      {/* 2. Per-Class Design Theme & Info Form */}
       <form
         onSubmit={handleSaveClassBoard}
         className="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-4"
@@ -376,7 +488,7 @@ export function SmartboardManagerPanel({
               {grade}학년 {classNum}반 화면 테마 · 시간표 · 주번
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              학급마다 다른 디자인 테마와 시간표·주번 번호를 따로 지정할 수 있습니다.
+              테마를 누르면 위 16:9 가로 미리보기 화면이 즉시 바뀝니다.
             </p>
           </div>
           {loadingConfig && (
@@ -485,7 +597,7 @@ export function SmartboardManagerPanel({
         </button>
       </form>
 
-      {/* Split 2-Column Management: Class-Only Notices vs School-Wide Notices */}
+      {/* 3. Split 2-Column Management: Class-Only Notices vs School-Wide Notices */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Left: 우리 반 담임 전용 안내 등록 및 목록 */}
         <section className="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-4">
@@ -675,7 +787,7 @@ export function SmartboardManagerPanel({
         </section>
       </div>
 
-      {/* Admin-Only: Grade-Specific D-days & School Lunch Menu & Global Banner */}
+      {/* 4. Admin-Only: Grade-Specific D-days & School Lunch Menu & Global Banner */}
       {isAdmin && (
         <form
           onSubmit={handleSaveGlobalBoard}

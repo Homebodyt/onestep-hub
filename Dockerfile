@@ -3,10 +3,10 @@ FROM node:22-slim AS builder
 
 WORKDIR /app
 
-COPY package.json ./
+COPY package.json .npmrc ./
 RUN npm install --legacy-peer-deps --no-audit --no-fund
 
-COPY index.html tsconfig.json vite.config.ts ./
+COPY index.html tsconfig.json vite.config.ts firebase-applet-config.json ./
 COPY public ./public
 COPY src ./src
 COPY server ./server
@@ -21,17 +21,20 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=8080
-ENV DATA_DIR=/app/data
 
-COPY package.json ./
+COPY package.json .npmrc ./
 RUN npm install --omit=dev --legacy-peer-deps --no-audit --no-fund
 
 COPY --from=builder /app/dist ./dist
+COPY firebase-applet-config.json ./firebase-applet-config.json
 COPY server.ts ./server.ts
 COPY server ./server
+COPY src/db ./src/db
+COPY src/lib/firebase-admin.ts ./src/lib/firebase-admin.ts
+COPY src/middleware ./src/middleware
 COPY src/types/portal.ts ./src/types/portal.ts
 
-RUN mkdir -p /app/data && chown -R node:node /app
+RUN chown -R node:node /app
 
 USER node
 

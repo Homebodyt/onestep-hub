@@ -53,7 +53,7 @@ interface PortalWorkspaceProps {
   user: PortalUser;
   settings: SchoolSettings;
   onSettingsUpdated: (settings: SchoolSettings) => void;
-  onOpenSmartboard: (grade?: number, classNum?: number) => void;
+  onOpenSmartboard: (grade?: number, classNum?: number, demo?: boolean) => void;
   onLogout: () => void;
 }
 
@@ -1279,7 +1279,7 @@ export function PortalWorkspace({
               notices={notices}
               onSettingsUpdated={onSettingsUpdated}
               onNoticesChanged={loadNotices}
-              onOpenSmartboard={(g, c) => onOpenSmartboard(g, c)}
+              onOpenSmartboard={(g, c, demo) => onOpenSmartboard(g, c, demo)}
               onOpenGlobalCompose={() => setShowCompose(true)}
               onFeedback={showFeedback}
             />

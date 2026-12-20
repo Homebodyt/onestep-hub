@@ -3,9 +3,15 @@ import type { UserRole } from '../src/types/portal.ts';
 
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
-function getSessionSecret(): string {
+export function resolveSessionSecret(dbSecret?: string): string {
   const fromEnv = process.env.SESSION_SECRET?.trim();
-  return fromEnv && fromEnv.length >= 16 ? fromEnv : EPHEMERAL_SESSION_SECRET;
+  if (fromEnv && fromEnv.length >= 16) return fromEnv;
+  if (dbSecret && dbSecret.length >= 16) return dbSecret;
+  return EPHEMERAL_SESSION_SECRET;
+}
+
+export function generateRandomSecret(): string {
+  return crypto.randomBytes(32).toString('hex');
 }
 
 export function hashSecret(plain: string): string {
@@ -43,32 +49,42 @@ export interface SessionPayload {
   exp: number;
 }
 
-const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+export const SESSION_COOKIE_NAME = 'hicampus_session';
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14; // 14 days
+const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
 
-export function signSessionToken(input: {
-  userId: number;
-  role: UserRole;
-  loginId: string;
-}): string {
+export function signSessionToken(
+  input: {
+    userId: number;
+    role: UserRole;
+    loginId: string;
+  },
+  dbSecret?: string
+): string {
+  const secret = resolveSessionSecret(dbSecret);
   const payload: SessionPayload = {
     ...input,
     exp: Date.now() + SESSION_TTL_MS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto
-    .createHmac('sha256', getSessionSecret())
+    .createHmac('sha256', secret)
     .update(encoded)
     .digest('base64url');
   return `${encoded}.${sig}`;
 }
 
-export function verifySessionToken(token: string): SessionPayload | null {
+export function verifySessionToken(
+  token: string,
+  dbSecret?: string
+): SessionPayload | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [encoded, providedSig] = parts;
   if (!encoded || !providedSig) return null;
+  const secret = resolveSessionSecret(dbSecret);
   const expectedSig = crypto
-    .createHmac('sha256', getSessionSecret())
+    .createHmac('sha256', secret)
     .update(encoded)
     .digest('base64url');
   if (!timingSafeEqualText(providedSig, expectedSig)) {
@@ -97,6 +113,34 @@ export function verifySessionToken(token: string): SessionPayload | null {
   } catch {
     return null;
   }
+}
+
+export function parseCookieValue(
+  cookieHeader: string | undefined,
+  name: string
+): string | null {
+  if (!cookieHeader) return null;
+  const parts = cookieHeader.split(';');
+  for (const raw of parts) {
+    const idx = raw.indexOf('=');
+    if (idx === -1) continue;
+    const key = raw.slice(0, idx).trim();
+    if (key === name) {
+      const val = raw.slice(idx + 1).trim();
+      return val ? decodeURIComponent(val) : null;
+    }
+  }
+  return null;
+}
+
+export function buildSessionCookie(token: string, isHttps: boolean): string {
+  const base = `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; Max-Age=${SESSION_TTL_SECONDS}`;
+  return isHttps ? `${base}; SameSite=None; Secure` : `${base}; SameSite=Lax`;
+}
+
+export function buildClearSessionCookie(isHttps: boolean): string {
+  const base = `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Max-Age=0`;
+  return isHttps ? `${base}; SameSite=None; Secure` : `${base}; SameSite=Lax`;
 }
 
 export interface ParsedStudentId {
