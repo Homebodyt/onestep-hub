@@ -1,0 +1,6 @@
+{
+  "name": "하이캠퍼스 (HiCampus) — 고등학교 통합 안내 포털",
+  "description": "학번·이름·비밀번호 기반 고등학교 통합 학생 안내 포털, 타 부서 공지 접수·승인, 학급 전자칠판 전용 화면 및 하위 수업 앱 연동 허브",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

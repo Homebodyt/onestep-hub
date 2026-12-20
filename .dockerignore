@@ -1,0 +1,15 @@
+node_modules
+dist
+build
+coverage
+data
+.git
+.gitignore
+.aistudio
+.env
+.env.*
+!.env.example
+public/assets/aistudio
+*.log
+.DS_Store
+README.md
